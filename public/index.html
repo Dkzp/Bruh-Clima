@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chatbot Pro - Agente Inteligente</title>
+    <link rel="stylesheet" href="style.css">
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+</head>
+<body>
+    <div class="chat-container">
+        <header>
+            <h1>🤖 Agente com Memória</h1>
+            <button onclick="limparMemoria()" class="btn-clear" style="background: #ff4d4d; color: white; border: none; padding: 5px 10px; border-radius: 5px; cursor: pointer;">
+                🗑️ Limpar Conversa
+            </button>
+        </header>
+
+        <div class="chat-window" id="chat-window">
+            <div class="message ai">Olá! Eu sou seu Agente Inteligente. Posso te falar o clima ou converter moedas agora!</div>
+        </div>
+
+        <div class="input-area">
+            <input type="text" id="user-input" placeholder="Digite sua mensagem...">
+            <button id="send-btn" onclick="enviarMensagem()">Enviar</button>
+        </div>
+        
+        <div id="pdf-area" style="display: none; padding: 10px; text-align: center;">
+            <button onclick="baixarPDF()" class="pdf-btn">📄 Baixar última resposta em PDF</button>
+        </div>
+    </div>
+
+    <script>
+        let ultimaPergunta = "";
+        let ultimaResposta = "";
+
+        async function enviarMensagem() {
+            const input = document.getElementById("user-input");
+            const chatWindow = document.getElementById("chat-window");
+            const texto = input.value.trim();
+
+            if (!texto) return;
+
+            // Adiciona pergunta do usuário
+            chatWindow.innerHTML += `<div class="message user">${texto}</div>`;
+            input.value = "";
+
+            const loadingId = "load-" + Date.now();
+            chatWindow.innerHTML += `<div class="message ai" id="${loadingId}">Pensando...</div>`;
+            chatWindow.scrollTop = chatWindow.scrollHeight;
+
+            try {
+                const response = await fetch('/api/chat', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ pergunta: texto })
+                });
+
+                const data = await response.json();
+                
+                if (data.resposta) {
+                    // Traduzindo Markdown para HTML
+                    document.getElementById(loadingId).innerHTML = marked.parse(data.resposta);
+                    ultimaPergunta = texto;
+                    ultimaResposta = data.resposta;
+                    document.getElementById("pdf-area").style.display = "block";
+                } else {
+                    document.getElementById(loadingId).innerText = "Erro: " + (data.erro || "Sem resposta");
+                }
+
+            } catch (error) {
+                document.getElementById(loadingId).innerText = "Erro ao conectar com o servidor. ❌";
+            }
+            chatWindow.scrollTop = chatWindow.scrollHeight;
+        }
+
+        async function limparMemoria() {
+            if (!confirm("Apagar todo o histórico?")) return;
+            try {
+                await fetch('/api/chat/limpar', { method: 'DELETE' });
+                location.reload();
+            } catch (err) {
+                alert("Erro ao limpar.");
+            }
+        }
+
+        async function baixarPDF() {
+            const response = await fetch('/api/gerar-pdf', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ pergunta: ultimaPergunta, resposta: ultimaResposta })
+            });
+            const blob = await response.blob();
+            const url = window.URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'conversa.pdf';
+            a.click();
+        }
+
+        document.getElementById("user-input").addEventListener("keypress", (e) => {
+            if (e.key === "Enter") enviarMensagem();
+        });
+    </script>
+</body>
+</html>
